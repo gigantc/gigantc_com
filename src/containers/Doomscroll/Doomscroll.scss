@@ -72,6 +72,9 @@
 
   .storyBody{
     display:block;
+    // feed text can carry long bare URLs (e.g. Hacker News); without this they
+    // overflow the card and iOS Safari lets the page pan sideways
+    overflow-wrap:anywhere;
 
     &.hasImage{
       display:grid;

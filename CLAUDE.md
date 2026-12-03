@@ -132,8 +132,11 @@ All intervals are configured in `/src/config.js` for easy modification:
 
 The Cloudflare Worker proxy at `https://gigantccom.dan-91d.workers.dev/` handles CORS for RSS feeds:
 - Accepts `?url={encodeURIComponent(feedUrl)}` parameter
+- Optional `&limit=N` trims RSS/Atom feeds to the first N items (the app sends `API.FEED_ITEM_LIMIT`)
 - Fetches the feed and adds appropriate CORS headers
 - Required because most RSS feeds don't have CORS headers for browser access
+- **Source lives in `/worker/proxy.js`.** It is deployed by pasting into the Cloudflare dashboard editor (worker `gigantccom`); keep the file in sync with what is live.
+- Trimmed feeds are cached in Workers KV (binding `FEED_CACHE`): served instantly, refreshed in the background after 15 minutes. Response header `X-Feed-Cache` shows `HIT`/`STALE`/`MISS`. The Cloudflare edge cache isn't used because the worker only runs on `workers.dev` (gigantc.com DNS is at Hover).
 
 ## Firebase Setup
 

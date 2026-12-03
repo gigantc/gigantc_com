@@ -8,6 +8,10 @@
 export const API = {
   WEATHER: 'https://api.open-meteo.com/v1/forecast',
   TODAY: 'https://today.zenquotes.io/api',
+  // slow feeds are dropped after this instead of holding up the page
+  FEED_TIMEOUT: 5000, // 5 seconds
+  // the proxy trims feeds to this many items before sending them (some podcast feeds are 15MB+)
+  FEED_ITEM_LIMIT: 50,
 };
 
 //////////////////////////////////////
@@ -24,6 +28,8 @@ export const INTERVALS = {
 export const DISPLAY = {
   FEED_ITEMS_PER_PAGE: 6,
   DOOMSCROLL_MAX_ITEMS_PER_SOURCE: 6,
+  // newest stories kept per feed; keeps the story cache under the localStorage quota
+  DOOMSCROLL_MAX_STORIES_PER_FEED: 50,
 };
 
 //////////////////////////////////////
@@ -54,8 +60,10 @@ const PROXY_URL = 'https://gigantccom.dan-91d.workers.dev/';
 /**
  * Generate proxy URL for RSS feed
  * @param {string} feedUrl - The RSS feed URL to proxy
+ * @param {number} [limit] - Optional max items; the proxy trims RSS/Atom feeds to this
  * @returns {string} - The proxied URL
  */
-export const getProxyUrl = (feedUrl) => {
-  return `${PROXY_URL}?url=${encodeURIComponent(feedUrl)}`;
+export const getProxyUrl = (feedUrl, limit) => {
+  const base = `${PROXY_URL}?url=${encodeURIComponent(feedUrl)}`;
+  return limit ? `${base}&limit=${limit}` : base;
 };

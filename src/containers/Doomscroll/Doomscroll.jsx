@@ -14,6 +14,7 @@ import { DISPLAY } from '@/config';
 import './Doomscroll.scss';
 
 const PAGE_SIZE = DISPLAY.DOOMSCROLL_MAX_ITEMS_PER_SOURCE;
+const MAX_STORIES_PER_FEED = DISPLAY.DOOMSCROLL_MAX_STORIES_PER_FEED;
 const PULL_THRESHOLD = 90;
 const MAX_PULL_DISTANCE = 140;
 
@@ -157,9 +158,10 @@ const Doomscroll = () => {
       setFeeds(loadedFeeds);
 
       const results = await Promise.allSettled(
-        loadedFeeds.map(async (feed) => {
+        // section headings live in the same collection but have no URL to fetch
+        loadedFeeds.filter((feed) => feed.type !== 'section' && feed.feedUrl).map(async (feed) => {
           const { items } = await fetchParsedFeed(feed.feedUrl);
-          const sortedItems = sortByTimestampDesc(items).map((item) => ({
+          const sortedItems = sortByTimestampDesc(items).slice(0, MAX_STORIES_PER_FEED).map((item) => ({
             id: item.id,
             sourceTitle: feed.feedTitle,
             sourceFeedUrl: feed.feedUrl,

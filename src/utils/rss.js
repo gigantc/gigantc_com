@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getProxyUrl } from '@/config';
+import { API, getProxyUrl } from '@/config';
 
 const EMPTY_LINK = '#';
 
@@ -171,8 +171,8 @@ const parseTimestamp = (value) => {
 };
 
 export const fetchParsedFeed = async (feedUrl) => {
-  const proxyUrl = getProxyUrl(feedUrl);
-  const response = await axios.get(proxyUrl);
+  const proxyUrl = getProxyUrl(feedUrl, API.FEED_ITEM_LIMIT);
+  const response = await axios.get(proxyUrl, { timeout: API.FEED_TIMEOUT });
   const parser = new DOMParser();
   const xml = parser.parseFromString(response.data, 'text/xml');
 
