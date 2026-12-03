@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { debounce } from 'lodash';
 import axios from 'axios';
 import Loader from '@/components/Loader/Loader';
@@ -12,6 +12,18 @@ import './Weather.scss';
 
 // 360 degrees divided by 16 directions (last value repeats N for wrap-around)
 const WIND_DIRECTIONS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW', 'N'];
+
+// Without a timeout the browser waits forever if the OS location service stalls
+const GEO_OPTIONS = { timeout: 15000, maximumAge: 10 * 60 * 1000 };
+const GEO_MAX_RETRIES = 3;
+
+// Keyed by GeolocationPositionError.code
+const GEO_ERRORS = {
+  1: 'Location access is blocked for this site. Allow location in your browser settings, then reload.',
+  2: 'Your location is unavailable. Check that Location Services is on for your browser. If it is, try resetting this site\'s location permission.',
+  3: 'Finding your location timed out. Check your browser\'s location settings, then reload.',
+};
+const GEO_UNSUPPORTED = 'This browser doesn\'t support location, so weather can\'t load.';
 
 
 //////////////////////////////////////
@@ -39,6 +51,7 @@ const Weather = () => {
   const [weatherData, setWeatherData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const geoRetries = useRef(0);
 
   //////////////////////////////////////
   // WEATHER FETCHING
@@ -91,20 +104,33 @@ const Weather = () => {
   const getLocation = () => {
     if (!('geolocation' in navigator)) {
       console.error('Geolocation is not supported by this browser.');
+      setError(GEO_UNSUPPORTED);
+      setLoading(false);
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => fetchWeather(coords.latitude, coords.longitude),
+      ({ coords }) => {
+        geoRetries.current = 0;
+        fetchWeather(coords.latitude, coords.longitude);
+      },
       (err) => {
-        if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
-          console.warn('Retrying to get location...');
-          // Retry after 5 seconds
+        const retryable = err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE;
+        if (retryable && geoRetries.current < GEO_MAX_RETRIES) {
+          geoRetries.current += 1;
+          console.warn(`Retrying to get location (${geoRetries.current}/${GEO_MAX_RETRIES})...`);
           setTimeout(getLocation, 5000);
-        } else {
-          console.error('Error getting location:', err.message);
+          return;
         }
-      }
+
+        // Out of retries or permission denied: surface it instead of spinning forever.
+        // Reset so the next scheduled refresh gets a fresh set of retries.
+        console.error('Error getting location:', err.code, err.message);
+        geoRetries.current = 0;
+        setError(GEO_ERRORS[err.code] || 'Unable to get your location.');
+        setLoading(false);
+      },
+      GEO_OPTIONS
     );
   };
 

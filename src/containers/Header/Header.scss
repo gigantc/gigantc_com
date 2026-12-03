@@ -1,4 +1,30 @@
 
+//////////////////////////////////////
+// STACKED TIME
+// compact date-over-clock layout: doomscroll always, main site on mobile
+
+@mixin stacked-time{
+  width:auto;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  .date{
+    width:auto;
+    margin: 0px 0px 5px 0px;
+    font: 400 14px/14px $red_hat;
+  }
+  .clock{
+    display:flex;
+    justify-content: flex-end;
+    span{
+      width:20px;
+      margin: 0;
+      font: 400 14px/14px $red_hat;
+    }
+  }
+}
+
 .header{
   position:fixed;
   top:0; left:0;
@@ -51,6 +77,9 @@
         font: 400 18px/18px $red_hat;
         color:$bright;
       }
+      @include breakpoint(1000px){
+        @include stacked-time;
+      }
     }
     .weather{
       font: 400 18px/18px $red_hat;
@@ -67,25 +96,7 @@
     width: calc(100% - 14px);
     margin: 0;
     .time{
-      width:auto;
-      flex-direction: column;
-      align-items: flex-end;
-      justify-content: center;
-      gap: 2px;
-      .date{
-        width:auto;
-        margin: 0px 0px 5px 0px;
-        font: 400 14px/14px $red_hat;
-      }
-      .clock{
-        display:flex;
-        justify-content: flex-end;
-        span{
-          width:20px;
-          margin: 0;
-          font: 400 14px/14px $red_hat;
-        }
-      }
+      @include stacked-time;
     }
   }
 }
