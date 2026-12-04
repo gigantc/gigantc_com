@@ -262,6 +262,7 @@ npm run lint         # Run ESLint
 ## Current State
 
 ### Recent Changes
+- **Feed Retry**: A feed that fails to load shows the refresh icon in its header; clicking it shows the loader and fetches again
 - **Weather Load Speed**: Removed a 5-second debounce that delayed every load; weather now shows from the saved location in ~0.2-0.4s while a fresh location fix runs in the background. A slow or blocked location no longer blanks the box once a location has been saved; instead a small note reads "Showing weather for your last known location."
 - **Load Performance**: Cold Doomscroll load went from ~8s to under 1s. The proxy trims feeds to 50 items (one podcast feed was 15MB) and serves them from Workers KV, so slow publishers (Gear Patrol, ~7.5s) no longer block the page. Feed requests time out after 5s. The doomscroll story cache now fits in localStorage (it previously hit `QuotaExceededError` and never saved).
 - **Doomscroll Section Filter**: Section heading rows (`type: 'section'`) are no longer fetched as feeds (previously ~20 `?url=undefined` requests per load)
@@ -300,7 +301,7 @@ npm run lint         # Run ESLint
 9. **Error Boundaries**: Add React error boundaries for better error handling
 10. **Progressive Doomscroll Loading**: Show stories as feeds arrive instead of waiting for the whole batch
 11. **Bundle Size**: Firebase is most of the ~228KB gzipped main bundle
-12. **Dead Feeds**: Kotaku (403) and Packernet (404) fail on every load; remove via `/admin`
+12. **Dead Feeds**: Packernet moved to `https://www.packernet.com/blog/feed/` (old URL 404s; update via `/admin`). Kotaku blocks requests from Cloudflare Workers (403 through the proxy, 200 direct), so it can't load through the proxy
 13. **Slow New Feeds**: A new feed slower than the 5s timeout may never get stored in KV, because the worker can be cancelled when the browser gives up
 
 ## Notes

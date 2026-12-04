@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Loader from '@/components/Loader/Loader';
 import FeedBox from '@/components/FeedBox/FeedBox';
+import Refresh from '@/assets/refresh.svg?react';
 import { DISPLAY } from '@/config';
 import { fetchParsedFeed, formatStoryTimestamp } from '@/utils/rss';
 import './Feed.scss';
@@ -32,6 +33,12 @@ const Feed = ({ feedTitle, feedUrl }) => {
   const handleRefresh = () => {
     fetchFeed(feedUrl);
     setStartIndex(0);
+  };
+
+  // From the error state, show the loader so a retry is visibly happening
+  const handleRetry = () => {
+    setLoading(true);
+    handleRefresh();
   };
 
 
@@ -75,6 +82,7 @@ const Feed = ({ feedTitle, feedUrl }) => {
         <div className="box">
           <div className="head">
             <h2><a href={channelLink} target="_blank" rel="noopener noreferrer">{feedTitle}</a></h2>
+            <Refresh className="refresh" onClick={handleRetry} />
           </div>
           <div className="items"><div className="error">{error}</div></div>
         </div>
