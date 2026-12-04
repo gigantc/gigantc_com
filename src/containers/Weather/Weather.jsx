@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { debounce } from 'lodash';
 import axios from 'axios';
 import Loader from '@/components/Loader/Loader';
 import { weatherCodeHeadlines } from './weatherCodeDescriptions';
 import { API, INTERVALS } from '@/config';
+import { getCachedLocation, setCachedLocation } from '@/utils/locationCache';
 import Sunrise from '@/assets/wi-sunrise.svg?react';
 import Sunset from '@/assets/wi-sunset.svg?react';
 import High from '@/assets/wi-thermometer.svg?react';
@@ -13,9 +13,14 @@ import './Weather.scss';
 // 360 degrees divided by 16 directions (last value repeats N for wrap-around)
 const WIND_DIRECTIONS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW', 'N'];
 
-// Without a timeout the browser waits forever if the OS location service stalls
-const GEO_OPTIONS = { timeout: 15000, maximumAge: 10 * 60 * 1000 };
+// Without a timeout the browser waits forever if the OS location service stalls.
+// Weather doesn't need a precise fix, so a position up to an hour old is reused
+// instead of waking the GPS on every load.
+const GEO_OPTIONS = { timeout: 15000, maximumAge: 60 * 60 * 1000 };
 const GEO_MAX_RETRIES = 3;
+
+// A fresh fix closer than this to the saved location doesn't trigger a refetch
+const MOVE_THRESHOLD_KM = 5;
 
 // Keyed by GeolocationPositionError.code
 const GEO_ERRORS = {
@@ -47,20 +52,40 @@ const humidityCategory = (humidity) => {
   return 'high';
 };
 
+// Great-circle distance (haversine)
+const distanceKm = (a, b) => {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+};
+
 const Weather = () => {
   const [weatherData, setWeatherData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  // true when the weather shown is for the saved location because a fresh fix failed
+  const [usingSavedLocation, setUsingSavedLocation] = useState(false);
   const geoRetries = useRef(0);
+  // coordinates the current weather was fetched for; null until the first fetch
+  const coordsRef = useRef(null);
 
   //////////////////////////////////////
   // WEATHER FETCHING
   // weather icons here: https://erikflowers.github.io/weather-icons/
-  const fetchWeather = async (latitude, longitude) => {
+  const fetchWeather = async ({ latitude, longitude }) => {
+    coordsRef.current = { latitude, longitude };
+    // true once a newer fetch for a different spot has started
+    const isStale = () => coordsRef.current.latitude !== latitude || coordsRef.current.longitude !== longitude;
     try {
       const response = await axios.get(
-        `${API.WEATHER}?latitude=${latitude}&longitude=${longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,wind_gusts_10m_max&hourly=surface_pressure,relative_humidity_2m&past_hours=3&forecast_hours=1&timezone=auto`
+        `${API.WEATHER}?latitude=${latitude}&longitude=${longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,wind_gusts_10m_max&hourly=surface_pressure,relative_humidity_2m&past_hours=3&forecast_hours=1&timezone=auto`,
+        { timeout: API.WEATHER_TIMEOUT }
       );
+
+      if (isStale()) return;
 
       const { temperature, windspeed, winddirection, weathercode, time: currentTime } = response.data.current_weather;
       const daily = response.data.daily;
@@ -93,9 +118,9 @@ const Weather = () => {
       setError(null);
     } catch (err) {
       console.error('Error fetching weather data:', err);
-      setError('Unable to fetch weather data.');
+      if (!isStale()) setError('Unable to fetch weather data.');
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   };
 
@@ -112,9 +137,23 @@ const Weather = () => {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         geoRetries.current = 0;
-        fetchWeather(coords.latitude, coords.longitude);
+        setUsingSavedLocation(false);
+        const fresh = { latitude: coords.latitude, longitude: coords.longitude };
+        setCachedLocation(fresh);
+
+        // Weather already showing for roughly this spot: nothing to refetch
+        if (coordsRef.current && distanceKm(coordsRef.current, fresh) < MOVE_THRESHOLD_KM) return;
+        fetchWeather(fresh);
       },
       (err) => {
+        // Weather is already showing from the saved location, so a failed
+        // background fix gets a quiet note instead of an error
+        if (coordsRef.current) {
+          console.warn('Background location check failed:', err.code, err.message);
+          setUsingSavedLocation(true);
+          return;
+        }
+
         const retryable = err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE;
         if (retryable && geoRetries.current < GEO_MAX_RETRIES) {
           geoRetries.current += 1;
@@ -134,15 +173,21 @@ const Weather = () => {
     );
   };
 
-  const debouncedGetLocation = debounce(getLocation, 5000);
+  // Show weather for the last known spot right away, then confirm the
+  // location in the background
+  const refresh = () => {
+    const known = coordsRef.current || getCachedLocation();
+    if (known) fetchWeather(known);
+    getLocation();
+  };
 
 
   //////////////////////////////////////
   // RUN-TIME
   useEffect(() => {
-    debouncedGetLocation();
+    refresh();
     // Update the weather every 30 minutes
-    const interval = setInterval(debouncedGetLocation, INTERVALS.WEATHER_REFRESH);
+    const interval = setInterval(refresh, INTERVALS.WEATHER_REFRESH);
     return () => clearInterval(interval);
   }, []);
 
@@ -193,6 +238,9 @@ const Weather = () => {
                 </span>
               </div>
             </div>
+          )}
+          {weatherData && usingSavedLocation && (
+            <p className="note">Showing weather for your last known location.</p>
           )}
         </div>
       )}

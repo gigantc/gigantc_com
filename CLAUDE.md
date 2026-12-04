@@ -76,6 +76,7 @@ App (Router)
 - `/src/firebase/feedService.js` - Firestore CRUD operations for feeds (includes order management)
 - `/src/utils/feedCache.js` - localStorage caching for feeds (24-hour duration)
 - `/src/utils/todayCache.js` - localStorage caching for today events (daily)
+- `/src/utils/locationCache.js` - localStorage for the last known weather location
 - `/data/feeds.json` - Backup/reference of feed data
 - `/src/variables.scss` - Design tokens (colors, fonts, breakpoints, mixins)
 - `/vite.config.js` - Build configuration with @/ path alias
@@ -98,7 +99,8 @@ App (Router)
 - `/src/utils/doomscrollCache.js` - localStorage cache for doomscroll story pool
 - `/src/utils/savedStories.js` - localStorage tracking for upvoted/saved stories
 - `/src/utils/viewedStories.js` - localStorage tracking for already-viewed stories
-- `/src/utils/rss.js` - RSS/ATOM parsing helpers (incl. thumbnail extraction)
+- `/src/utils/rss.js` - RSS/ATOM parsing helpers (incl. thumbnail extraction); `fetchParsedFeed` sends `API.FEED_ITEM_LIMIT` and times out after `API.FEED_TIMEOUT`
+- `/worker/proxy.js` - Source copy of the Cloudflare Worker feed proxy (deployed via the dashboard, see RSS Feed Proxy)
 
 ## Design System
 
@@ -121,11 +123,15 @@ App (Router)
 All intervals are configured in `/src/config.js` for easy modification:
 
 - **Header Time**: 1 second (real-time clock)
-- **Weather**: 30 minutes (configurable via `INTERVALS.WEATHER_REFRESH`)
+- **Weather**: 30 minutes (configurable via `INTERVALS.WEATHER_REFRESH`). Loads immediately from the last saved location, then confirms the location in the background and refetches only if it moved 5km+. Request times out after `API.WEATHER_TIMEOUT` (8s); browser location fixes up to 1 hour old are reused.
 - **Today Facts**: 19.5 seconds auto-rotation (configurable via `INTERVALS.TODAY_ROTATION`)
 - **Fade Transitions**: 500ms (configurable via `INTERVALS.FADE_DURATION`)
 - **RSS Feeds**: Manual refresh only (no auto-refresh)
+- **Feed Request Timeout**: 5 seconds; slower feeds are skipped (configurable via `API.FEED_TIMEOUT`)
+- **Feed Item Limit**: 50 items per feed, trimmed by the proxy (configurable via `API.FEED_ITEM_LIMIT`)
 - **Feed Cache**: 24 hours (configurable via `CACHE.FEEDS_DURATION`)
+- **Doomscroll Story Cache**: 24 hours, newest 50 stories per feed (configurable via `DISPLAY.DOOMSCROLL_MAX_STORIES_PER_FEED`); must stay under the ~5MB localStorage quota or it silently fails to save
+- **Proxy KV Cache**: Feeds served from KV, refreshed in the background after 15 minutes (`FRESH_SECONDS` in `/worker/proxy.js`)
 - **Today Cache**: Until date changes (daily refresh)
 
 ## RSS Feed Proxy
@@ -256,6 +262,12 @@ npm run lint         # Run ESLint
 ## Current State
 
 ### Recent Changes
+- **Weather Load Speed**: Removed a 5-second debounce that delayed every load; weather now shows from the saved location in ~0.2-0.4s while a fresh location fix runs in the background. A slow or blocked location no longer blanks the box once a location has been saved; instead a small note reads "Showing weather for your last known location."
+- **Load Performance**: Cold Doomscroll load went from ~8s to under 1s. The proxy trims feeds to 50 items (one podcast feed was 15MB) and serves them from Workers KV, so slow publishers (Gear Patrol, ~7.5s) no longer block the page. Feed requests time out after 5s. The doomscroll story cache now fits in localStorage (it previously hit `QuotaExceededError` and never saved).
+- **Doomscroll Section Filter**: Section heading rows (`type: 'section'`) are no longer fetched as feeds (previously ~20 `?url=undefined` requests per load)
+- **Lazy Admin Routes**: `/admin` and `/login` load on demand, keeping @dnd-kit out of the main bundle
+- **Doomscroll Overflow**: Long unbroken URLs in story text wrap (`overflow-wrap:anywhere`), fixing sideways panning on iOS Safari
+- **Mobile Home Layout**: Sections stack with a 20px gap on mobile (matches the market tiles); main-site header uses the doomscroll stacked date/clock on mobile via the `stacked-time` mixin in `Header.scss`
 - **Doomscroll Route**: New `/doomscroll` view with story cards, thumbnails, share/upvote, sidebar nav, and pool caching
 - **Header Route-Awareness**: `Header.jsx` detects `/doomscroll` via `useLocation()` and conditionally renders the hamburger menu + Sidebar. Doomscroll-specific styles are scoped under `.header--doomscroll`. The main-site header is unaffected.
 - **localStorage Caching**: Added caching for feeds (24hr) and today events (daily) to minimize API calls
@@ -277,7 +289,7 @@ npm run lint         # Run ESLint
 - Without Firebase setup, the app will fail to load feeds
 
 ### Potential Improvements
-1. **Weather Caching**: Add localStorage caching for weather data (similar to feeds/today)
+1. **Weather Caching**: Weather data itself isn't cached (the last location is); the API call is ~0.3s, so this is low priority
 2. **Firebase Authentication**: Protect `/admin` page with auth
 3. **Duplicate Feed Checking**: Validate against existing feed URLs
 4. **Bulk Operations**: Import/export functionality for feeds
@@ -286,6 +298,10 @@ npm run lint         # Run ESLint
 7. **TypeScript**: Could benefit from type safety
 8. **Rate Limiting**: Consider rate limiting for Firestore operations
 9. **Error Boundaries**: Add React error boundaries for better error handling
+10. **Progressive Doomscroll Loading**: Show stories as feeds arrive instead of waiting for the whole batch
+11. **Bundle Size**: Firebase is most of the ~228KB gzipped main bundle
+12. **Dead Feeds**: Kotaku (403) and Packernet (404) fail on every load; remove via `/admin`
+13. **Slow New Feeds**: A new feed slower than the 5s timeout may never get stored in KV, because the worker can be cancelled when the browser gives up
 
 ## Notes
 

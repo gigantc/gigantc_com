@@ -92,6 +92,16 @@
        
       }
     }
+
+    // sits in the strip below .dataRow so it never shifts the layout
+    .note{
+      position:absolute;
+      left:20px; right:20px; bottom:12px;
+      margin:0px;
+      text-align:center;
+      font: 400 12px/14px $roboto;
+      color:$highlight;
+    }
     
   }
 }

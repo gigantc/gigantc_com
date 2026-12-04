@@ -7,6 +7,7 @@
 // API ENDPOINTS
 export const API = {
   WEATHER: 'https://api.open-meteo.com/v1/forecast',
+  WEATHER_TIMEOUT: 8000, // 8 seconds
   TODAY: 'https://today.zenquotes.io/api',
   // slow feeds are dropped after this instead of holding up the page
   FEED_TIMEOUT: 5000, // 5 seconds
@@ -49,6 +50,7 @@ export const CACHE = {
     TODAY_CACHE: 'hello-again-today-cache',
     TODAY_EVENTS: 'hello-again-today-cache',
     TODAY_DATE: 'hello-again-today-date',
+    WEATHER_LOCATION: 'hello-again-weather-location',
   },
 };
 
